@@ -177,7 +177,6 @@ export default function Plan() {
         { icon: 'clipboard', label: t('Load starter plan'), onClick: starterPlanSheet },
         { icon: 'history', label: t('Routine from a past workout'), disabled: !routineSources(S.workouts, 1).length, onClick: () => routineFromWorkoutSheet(id => nav('/plan/r/' + id)) },
         { icon: 'calendar', label: t('Programmes'), sub: t('Your routines as a block of weeks, with starter programmes to try.'), onClick: () => nav('/plan/programmes') },
-        { icon: 'figureRun', label: t('Cardio & Intervals'), sub: t('Plan Run, Airbike, Rowing & SkiErg sessions and programmes.'), onClick: () => nav('/cardio') },
       ],
     })
   }

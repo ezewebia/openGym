@@ -70,7 +70,7 @@ export function paceSec500mFrom(distanceM, durationSec) {
 /** Format pace/speed according to sport's preferred unit ('min_km' | 'min_500m' | 'kmh'). */
 export function fmtPaceForSport(kmh, sport = 'run') {
   const v = Number(kmh)
-  if (!Number.isFinite(v) || v <= 0) return '—'
+  if (!Number.isFinite(v) || v <= 0) return '–'
   const unit = CARDIO_SPORT_META[sport]?.paceUnit || 'min_km'
   if (unit === 'kmh') return `${v.toFixed(1)} km/h`
   if (unit === 'min_500m') return `${fmtDuration(paceSec500mFromSpeed(v))} /500m`
