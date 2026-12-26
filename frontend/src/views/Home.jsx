@@ -284,6 +284,7 @@ export default function Home() {
     {/* The cards below the plan are yours to arrange: Customize at the end of the page
         (components/PageLayout.jsx). Each keeps its own rule for when it has something to say. */}
     <Arranged page="home" S={S} items={[
+      { id: 'cardio', node: <CardioHomeCard /> },
       // Monday: Your week; the 1st: Your month (lib/recap.js). Off in Settings → Look & Home.
       { id: 'recap', node: <RecapHomeCard S={S} /> },
       // What has rested and what is still recovering, kindly (lib/recovery-hint.js).
@@ -339,7 +340,6 @@ export default function Home() {
     </div> },
       // The measurements you track, last reading and a small line each (components/MeasurementsCard.jsx).
       { id: 'measurements', node: on('body') && <MeasurementsCard S={S} /> },
-      { id: 'cardio', node: <CardioHomeCard /> },
       { id: 'streak', node: on('motivation') ? <div className="card tap-host streak-card">
       <SeasonDeco spot="home-streak" />
       {/* in season, a Santa hat on the flame (components/Seasonal.jsx) */}

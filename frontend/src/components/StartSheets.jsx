@@ -20,6 +20,9 @@ import MiniBodyMap from './MiniBodyMap.jsx'
 import { Thumb } from './Media.jsx'
 import { activitySheet } from './ActivitySheet.jsx'
 import { recoverySheet } from './RecoverySheet.jsx'
+import { allCardioPlans, cardioPlansOnWeekday } from '../lib/cardio-programmes.js'
+import { CARDIO_SPORT_META, fmtDuration, plannedTotals } from '../lib/cardio-intervals.js'
+import { useCardioSession } from '../store/useCardioSession.js'
 
 const ui = () => useUI.getState()
 const S = () => useStore.getState().S
@@ -103,6 +106,29 @@ function StartPicker({ close }) {
     </>}
     <div className="list menu-list" style={{ marginBottom: 14 }}>
       <Row icon="shuffle" title={t('Freestyle workout (pick as you go)')} accessory="chevron" onClick={() => { close(); startFlow([]) }} />
+    </div>
+    <h4 className="sec">{t('Cardio & Intervals')}</h4>
+    <div className="list menu-list" style={{ marginBottom: 14 }}>
+      {(() => {
+        const weekday = new Date(today + 'T12:00:00').getDay()
+        const todayCardio = cardioPlansOnWeekday(st, weekday)
+        const list = todayCardio.length ? todayCardio : allCardioPlans(st).slice(0, 3)
+        return list.map(cp => {
+          const totals = plannedTotals(cp.blocks)
+          const meta = CARDIO_SPORT_META[cp.sport] || CARDIO_SPORT_META.run
+          return (
+            <Row
+              key={cp.id}
+              icon={meta.icon || 'figureRun'}
+              iconTint="var(--green)"
+              title={cp.name}
+              subtitle={`${t(meta.label)} · ${fmtDuration(totals.totalSec)}`}
+              accessory="chevron"
+              onClick={() => { close(); useCardioSession.getState().start(cp) }}
+            />
+          )
+        })
+      })()}
     </div>
     <div className="list menu-list start-log" style={{ marginBottom: 14 }}>
       <Row icon="figureRun" iconTint="var(--blue)" title={t('Log an activity')} subtitle={t('A run, a ride, a match')} accessory="chevron"
