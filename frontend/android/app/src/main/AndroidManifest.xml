@@ -265,6 +265,14 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Shows how long is left in the rest between sets." />
         </service>
+        <service
+            android:name=".CardioTimerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows live cardio interval timer and heart rate during a workout." />
+        </service>
 
         <!-- The background check before a nudge or a reminder (NudgeCheckJob): asks the paired
              server whether the day was trained elsewhere. Run by JobScheduler only; persisted

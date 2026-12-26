@@ -6,18 +6,24 @@ import { useCardioSession } from '../store/useCardioSession.js'
 import { t } from '../lib/i18n.js'
 import { DAYS, weekOrder, weekStartOf, todayISO } from '../lib/format.ts'
 import {
-  CARDIO_SPORTS,
   CARDIO_SPORT_META,
   fmtDuration,
   fmtPaceForSport,
   plannedTotals,
   speedKmhFrom,
+  vmaZoneTargets,
+  ergSplitTargets,
 } from '../lib/cardio-intervals.js'
 import {
   computeZones,
   estimateFcMax,
   readHrProfile,
 } from '../lib/cardio-zones.js'
+import {
+  polarizedDistribution,
+  recentCardioLoad,
+  cardioRecords,
+} from '../lib/cardio-stats.js'
 import {
   allCardioPlans,
   saveCardioPlan,
@@ -29,6 +35,9 @@ import {
   stopCardioProgramme,
   activeCardioProgrammeStatus,
 } from '../lib/cardio-programmes.js'
+import CardioBuilder from '../components/CardioBuilder.jsx'
+import CardioHrChart from '../components/CardioHrChart.jsx'
+import CardioRouteMap from '../components/CardioRouteMap.jsx'
 import Icon from '../components/Icon.jsx'
 import { Button } from '../components/ui.jsx'
 
@@ -110,14 +119,12 @@ export default function Cardio() {
   const [tab, setTab] = useState('sessions')
   const [sportFilter, setSportFilter] = useState('all')
   const [expandedId, setExpandedId] = useState(null)
-
-  // Interval builder state
-  const [editing, setEditing] = useState(null)
-
-  // HR zones state
-  const hrProf = readHrProfile(S.cardioProfile)
-  const zones = computeZones(hrProf)
+  const [builderPlan, setBuilderPlan] = useState(null)
   const [ageInput, setAgeInput] = useState('')
+
+  const rawProf = S.cardioProfile || {}
+  const hrProf = readHrProfile(rawProf)
+  const zones = computeZones(hrProf)
 
   const plans = allCardioPlans(S)
   const sessions = Array.isArray(S.cardioSessions) ? S.cardioSessions : []
@@ -133,56 +140,34 @@ export default function Cardio() {
     return out
   }, [filteredSessions])
 
+  const polarized = useMemo(() => polarizedDistribution(filteredSessions), [filteredSessions])
+  const load7 = useMemo(() => recentCardioLoad(sessions, 7, todayISO()), [sessions])
+  const prs = useMemo(() => cardioRecords(sessions), [sessions])
+
+  const gymWorkouts7 = useMemo(() => {
+    const end = new Date(todayISO() + 'T23:59:59').getTime()
+    const start = end - 7 * 86400000
+    return (Array.isArray(S.workouts) ? S.workouts : []).filter(w => {
+      if (!w?.d) return false
+      const tms = new Date(w.d + 'T12:00:00').getTime()
+      return tms >= start && tms <= end
+    }).length
+  }, [S.workouts])
+
+  const vmaTargets = useMemo(() => vmaZoneTargets(rawProf.vmaKmh), [rawProf.vmaKmh])
+  const rowSplits = useMemo(() => ergSplitTargets(rawProf.row2kSplitSec), [rawProf.row2kSplitSec])
+
   const progStatus = activeCardioProgrammeStatus(S, todayISO())
   const programmes = allCardioProgrammes(S)
   const weekdays = weekOrder(weekStartOf(S))
 
-  const openNewBuilder = () => {
-    setEditing({
+  const duplicatePlan = p => {
+    const copy = {
+      ...JSON.parse(JSON.stringify(p)),
       id: `cp_${Date.now()}`,
-      name: '',
-      sport: 'run',
-      warmupMin: 5,
-      rounds: 6,
-      workSec: 30,
-      restSec: 30,
-      workZone: 4,
-      restZone: 2,
-      cooldownMin: 5,
-      note: '',
-    })
-  }
-
-  const saveBuilder = () => {
-    if (!editing) return
-    const blocks = []
-    if (Number(editing.warmupMin) > 0) {
-      blocks.push({ kind: 'warmup', durationSec: Math.round(Number(editing.warmupMin) * 60), targetType: 'zone', targetZone: 1, label: 'Warm-up' })
+      name: `${p.name} (${t('Copy')})`,
     }
-    const rounds = Math.max(1, Math.round(Number(editing.rounds) || 1))
-    const workSec = Math.max(5, Math.round(Number(editing.workSec) || 30))
-    const restSec = Math.max(0, Math.round(Number(editing.restSec) || 0))
-    if (rounds === 1 && restSec === 0) {
-      blocks.push({ kind: 'work', durationSec: workSec, targetType: 'zone', targetZone: Number(editing.workZone) || 3, label: 'Effort' })
-    } else {
-      const steps = [{ kind: 'work', durationSec: workSec, targetType: 'zone', targetZone: Number(editing.workZone) || 4, label: 'Effort' }]
-      if (restSec > 0) steps.push({ kind: 'rest', durationSec: restSec, targetType: 'zone', targetZone: Number(editing.restZone) || 2, label: 'Recovery' })
-      blocks.push({ kind: 'repeat', count: rounds, steps })
-    }
-    if (Number(editing.cooldownMin) > 0) {
-      blocks.push({ kind: 'cooldown', durationSec: Math.round(Number(editing.cooldownMin) * 60), targetType: 'zone', targetZone: 1, label: 'Cool-down' })
-    }
-    update(st => {
-      saveCardioPlan(st, {
-        id: editing.id,
-        name: editing.name.trim() || `${t(CARDIO_SPORT_META[editing.sport]?.label || 'Cardio')} ${rounds}×`,
-        sport: editing.sport,
-        blocks,
-        note: editing.note,
-      })
-    })
-    setEditing(null)
-    toast(t('Cardio session saved'))
+    setBuilderPlan(copy)
   }
 
   return (
@@ -224,65 +209,19 @@ export default function Cardio() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span className="dim" style={{ fontSize: 13 }}>{t('Interval & endurance sessions')}</span>
-            <Button variant="primary" onClick={openNewBuilder}>+ {t('New session')}</Button>
+            <Button variant="primary" onClick={() => setBuilderPlan({ id: `cp_${Date.now()}`, name: '', sport: 'run', blocks: [] })}>+ {t('New session')}</Button>
           </div>
 
-          {editing && (
-            <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontWeight: 700 }}>{t('Build interval session')}</div>
-              <input
-                className="inp"
-                placeholder={t('Session name (e.g. 30/30 VMA)')}
-                value={editing.name}
-                onChange={e => setEditing({ ...editing, name: e.target.value })}
-              />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label className="dim" style={{ fontSize: 12 }}>{t('Sport')}</label>
-                  <select className="inp" value={editing.sport} onChange={e => setEditing({ ...editing, sport: e.target.value })}>
-                    {CARDIO_SPORTS.map(sp => (
-                      <option key={sp} value={sp}>{t(CARDIO_SPORT_META[sp].label)}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="dim" style={{ fontSize: 12 }}>{t('Repeats')}</label>
-                  <input type="number" className="inp" min="1" max="50" value={editing.rounds} onChange={e => setEditing({ ...editing, rounds: e.target.value })} />
-                </div>
-                <div>
-                  <label className="dim" style={{ fontSize: 12 }}>{t('Effort (sec)')}</label>
-                  <input type="number" className="inp" min="5" value={editing.workSec} onChange={e => setEditing({ ...editing, workSec: e.target.value })} />
-                </div>
-                <div>
-                  <label className="dim" style={{ fontSize: 12 }}>{t('Recovery (sec)')}</label>
-                  <input type="number" className="inp" min="0" value={editing.restSec} onChange={e => setEditing({ ...editing, restSec: e.target.value })} />
-                </div>
-                <div>
-                  <label className="dim" style={{ fontSize: 12 }}>{t('Effort target zone')}</label>
-                  <select className="inp" value={editing.workZone} onChange={e => setEditing({ ...editing, workZone: e.target.value })}>
-                    {[1, 2, 3, 4, 5].map(z => <option key={z} value={z}>Z{z}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="dim" style={{ fontSize: 12 }}>{t('Recovery zone')}</label>
-                  <select className="inp" value={editing.restZone} onChange={e => setEditing({ ...editing, restZone: e.target.value })}>
-                    {[1, 2, 3, 4, 5].map(z => <option key={z} value={z}>Z{z}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="dim" style={{ fontSize: 12 }}>{t('Warm-up (min)')}</label>
-                  <input type="number" className="inp" min="0" value={editing.warmupMin} onChange={e => setEditing({ ...editing, warmupMin: e.target.value })} />
-                </div>
-                <div>
-                  <label className="dim" style={{ fontSize: 12 }}>{t('Cool-down (min)')}</label>
-                  <input type="number" className="inp" min="0" value={editing.cooldownMin} onChange={e => setEditing({ ...editing, cooldownMin: e.target.value })} />
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <Button variant="ghost" style={{ flex: 1 }} onClick={() => setEditing(null)}>{t('Cancel')}</Button>
-                <Button variant="primary" style={{ flex: 1 }} onClick={saveBuilder}>{t('Save')}</Button>
-              </div>
-            </div>
+          {builderPlan && (
+            <CardioBuilder
+              initialPlan={builderPlan}
+              onCancel={() => setBuilderPlan(null)}
+              onSave={saved => {
+                update(st => saveCardioPlan(st, saved))
+                setBuilderPlan(null)
+                toast(t('Cardio session saved'))
+              }}
+            />
           )}
 
           {plans.map(p => {
@@ -299,16 +238,36 @@ export default function Cardio() {
                   </div>
                   {p.note && <div className="dim" style={{ fontSize: 12, marginTop: 3 }}>{p.note}</div>}
                 </div>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="iconbtn"
+                    aria-label={t('Duplicate')}
+                    title={t('Duplicate')}
+                    onClick={() => duplicatePlan(p)}
+                  >
+                    <Icon name="copy" />
+                  </button>
                   {isCustom && (
-                    <button
-                      type="button"
-                      className="iconbtn"
-                      aria-label={t('Delete')}
-                      onClick={() => update(st => deleteCardioPlan(st, p.id))}
-                    >
-                      <Icon name="trash" />
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        className="iconbtn"
+                        aria-label={t('Edit')}
+                        title={t('Edit')}
+                        onClick={() => setBuilderPlan(p)}
+                      >
+                        <Icon name="edit" />
+                      </button>
+                      <button
+                        type="button"
+                        className="iconbtn"
+                        aria-label={t('Delete')}
+                        onClick={() => update(st => deleteCardioPlan(st, p.id))}
+                      >
+                        <Icon name="trash" />
+                      </button>
+                    </>
                   )}
                   <Button variant="primary" onClick={() => startLive(p)}>{t('Start')}</Button>
                 </div>
@@ -320,6 +279,21 @@ export default function Cardio() {
 
       {tab === 'stats' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="card" style={{ padding: 14, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, textAlign: 'center' }}>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 20 }}>{load7.load}</div>
+              <div className="dim" style={{ fontSize: 11 }}>{t('7d cardio load')}</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 20 }}>{load7.minutes} min</div>
+              <div className="dim" style={{ fontSize: 11 }}>{load7.count} {t('sessions')}</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 20 }}>{gymWorkouts7}</div>
+              <div className="dim" style={{ fontSize: 11 }}>{t('7d strength')}</div>
+            </div>
+          </div>
+
           <div className="chips" style={{ display: 'flex', gap: 6, overflowX: 'auto' }}>
             {['all', 'run', 'airbike', 'row', 'ski'].map(sp => (
               <button
@@ -343,21 +317,66 @@ export default function Cardio() {
             {totalZoneSec.every(v => v === 0) ? (
               <div className="dim" style={{ fontSize: 13 }}>{t('Connect your Polar strap during sessions to track HR zones.')}</div>
             ) : (
-              <div className="cp-zone-bars">
-                {zones.map((z, idx) => {
-                  const sum = totalZoneSec.reduce((a, b) => a + b, 0) || 1
-                  return (
-                    <div className="cp-zone-bar-row" key={z.z}>
-                      <span style={{ fontWeight: 700, color: z.color }}>Z{z.z}</span>
-                      <div className="cp-zone-track">
-                        <div className="cp-zone-fill" style={{ width: `${Math.round((totalZoneSec[idx] / sum) * 100)}%`, background: z.color }} />
+              <>
+                <div style={{ display: 'flex', height: 10, borderRadius: 999, overflow: 'hidden', marginBottom: 10 }}>
+                  {polarized.lowPct > 0 && <div style={{ width: `${polarized.lowPct}%`, background: '#30d158' }} />}
+                  {polarized.modPct > 0 && <div style={{ width: `${polarized.modPct}%`, background: '#ffd60a' }} />}
+                  {polarized.highPct > 0 && <div style={{ width: `${polarized.highPct}%`, background: '#ff453a' }} />}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 10 }} className="dim">
+                  <span>Z1–Z2: {polarized.lowPct}%</span>
+                  <span>Z3: {polarized.modPct}%</span>
+                  <span>Z4–Z5: {polarized.highPct}%</span>
+                </div>
+                <div className="cp-zone-bars">
+                  {zones.map((z, idx) => {
+                    const sum = totalZoneSec.reduce((a, b) => a + b, 0) || 1
+                    return (
+                      <div className="cp-zone-bar-row" key={z.z}>
+                        <span style={{ fontWeight: 700, color: z.color }}>Z{z.z}</span>
+                        <div className="cp-zone-track">
+                          <div className="cp-zone-fill" style={{ width: `${Math.round((totalZoneSec[idx] / sum) * 100)}%`, background: z.color }} />
+                        </div>
+                        <span className="dim" style={{ textAlign: 'right' }}>{fmtDuration(totalZoneSec[idx])}</span>
                       </div>
-                      <span className="dim" style={{ textAlign: 'right' }}>{fmtDuration(totalZoneSec[idx])}</span>
-                    </div>
-                  )
-                })}
-              </div>
+                    )
+                  })}
+                </div>
+              </>
             )}
+          </div>
+
+          <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
+            <div style={{ fontWeight: 700, marginBottom: 2 }}>{t('Personal records')}</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span>{t('Running')}</span>
+              <span className="dim">
+                {prs.run.best1kSec ? `1k ${fmtDuration(prs.run.best1kSec)}` : '–'}
+                {prs.run.best5kSec ? ` · 5k ${fmtDuration(prs.run.best5kSec)}` : ''}
+                {prs.run.longestM ? ` · Max ${(prs.run.longestM / 1000).toFixed(1)} km` : ''}
+              </span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span>{t('Rowing')}</span>
+              <span className="dim">
+                {prs.row.best500mSec ? `500m ${fmtDuration(prs.row.best500mSec)}` : '–'}
+                {prs.row.best2000mSec ? ` · 2k ${fmtDuration(prs.row.best2000mSec)}` : ''}
+              </span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span>{t('SkiErg')}</span>
+              <span className="dim">
+                {prs.ski.best500mSec ? `500m ${fmtDuration(prs.ski.best500mSec)}` : '–'}
+                {prs.ski.best2000mSec ? ` · 2k ${fmtDuration(prs.ski.best2000mSec)}` : ''}
+              </span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span>{t('Airbike')}</span>
+              <span className="dim">
+                {prs.airbike.maxCalories ? `${prs.airbike.maxCalories} kcal` : '–'}
+                {prs.airbike.maxWatts ? ` · ${prs.airbike.maxWatts} W` : ''}
+              </span>
+            </div>
           </div>
 
           <div style={{ fontWeight: 700, marginTop: 4 }}>{t('Past cardio sessions')} ({filteredSessions.length})</div>
@@ -379,16 +398,25 @@ export default function Cardio() {
                         {s.d} · {t(CARDIO_SPORT_META[s.sport]?.label || 'Cardio')} · {fmtDuration(s.durationSec)}
                         {s.distanceM > 0 ? ` · ${(s.distanceM / 1000).toFixed(2)} km` : ''}
                         {spd > 0 ? ` · ${fmtPaceForSport(spd, s.sport)}` : ''}
+                        {s.elevationGainM > 0 ? ` · +${Math.round(s.elevationGainM)} m` : ''}
                       </div>
                     </div>
                     <div style={{ textAlign: 'right', fontSize: 12 }}>
                       {s.avgHr ? <div>♥ {s.avgHr} / {s.maxHr || s.avgHr}</div> : null}
+                      {s.calories ? <div className="dim">{s.calories} kcal</div> : null}
                       <span className="dim">{open ? '▲' : '▼'}</span>
                     </div>
                   </div>
                   {open && (
-                    <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line, rgba(255,255,255,0.1))', fontSize: 12 }}>
-                      {s.note && <div style={{ marginBottom: 6 }}>{s.note}</div>}
+                    <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line, rgba(255,255,255,0.1))', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
+                      {s.note && <div>{s.note}</div>}
+                      {s.avgWatts ? <div className="dim">{t('Avg Watts')}: <strong>{s.avgWatts} W</strong></div> : null}
+                      {Array.isArray(s.hrTrace) && s.hrTrace.length >= 2 && (
+                        <CardioHrChart samples={s.hrTrace} profile={S.cardioProfile} height={90} />
+                      )}
+                      {Array.isArray(s.route) && s.route.length >= 2 && (
+                        <CardioRouteMap route={s.route} height={170} />
+                      )}
                       {Array.isArray(s.laps) && s.laps.length > 0 && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                           {s.laps.map((l, i) => (
@@ -496,7 +524,7 @@ export default function Cardio() {
                   className="inp"
                   value={hrProf.fcMax}
                   onChange={e => update(st => {
-                    st.cardioProfile = { ...readHrProfile(st.cardioProfile), fcMax: Number(e.target.value) || 190 }
+                    st.cardioProfile = { ...readHrProfile(st.cardioProfile), lastSensor: st.cardioProfile?.lastSensor, zoneAlerts: st.cardioProfile?.zoneAlerts, vmaKmh: st.cardioProfile?.vmaKmh, row2kSplitSec: st.cardioProfile?.row2kSplitSec, fcMax: Number(e.target.value) || 190 }
                   })}
                 />
               </div>
@@ -507,7 +535,7 @@ export default function Cardio() {
                   className="inp"
                   value={hrProf.fcRest}
                   onChange={e => update(st => {
-                    st.cardioProfile = { ...readHrProfile(st.cardioProfile), fcRest: Number(e.target.value) || 60 }
+                    st.cardioProfile = { ...readHrProfile(st.cardioProfile), lastSensor: st.cardioProfile?.lastSensor, zoneAlerts: st.cardioProfile?.zoneAlerts, vmaKmh: st.cardioProfile?.vmaKmh, row2kSplitSec: st.cardioProfile?.row2kSplitSec, fcRest: Number(e.target.value) || 60 }
                   })}
                 />
               </div>
@@ -523,22 +551,38 @@ export default function Cardio() {
               />
               <Button variant="secondary" onClick={() => {
                 const est = estimateFcMax(ageInput)
-                update(st => { st.cardioProfile = { ...readHrProfile(st.cardioProfile), fcMax: est } })
+                update(st => { st.cardioProfile = { ...(st.cardioProfile || {}), fcMax: est } })
                 toast(t('Estimated Max HR: {0} bpm', est))
               }}>{t('Estimate from age')}</Button>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className={'chip' + (hrProf.method === 'max' ? ' on' : '')}
-                onClick={() => update(st => { st.cardioProfile = { ...readHrProfile(st.cardioProfile), method: 'max' } })}
+                onClick={() => update(st => { st.cardioProfile = { ...(st.cardioProfile || {}), method: 'max' } })}
               >% FCmax</button>
               <button
                 type="button"
                 className={'chip' + (hrProf.method === 'karvonen' ? ' on' : '')}
-                onClick={() => update(st => { st.cardioProfile = { ...readHrProfile(st.cardioProfile), method: 'karvonen' } })}
+                onClick={() => update(st => { st.cardioProfile = { ...(st.cardioProfile || {}), method: 'karvonen' } })}
               >Karvonen (HRR)</button>
+              <button
+                type="button"
+                className={'chip' + (rawProf.zoneAlerts !== false ? ' on' : '')}
+                onClick={() => update(st => { st.cardioProfile = { ...(st.cardioProfile || {}), zoneAlerts: rawProf.zoneAlerts === false } })}
+              >{t('Zone alerts')}</button>
             </div>
+
+            {rawProf.lastSensor?.address && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, borderTop: '1px solid var(--line, rgba(255,255,255,0.08))', fontSize: 13 }}>
+                <span>Polar: <strong>{rawProf.lastSensor.name || rawProf.lastSensor.address}</strong></span>
+                <Button variant="ghost" onClick={() => update(st => {
+                  const cp = { ...(st.cardioProfile || {}) }
+                  delete cp.lastSensor
+                  st.cardioProfile = cp
+                })}>{t('Forget')}</Button>
+              </div>
+            )}
           </div>
 
           <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -553,6 +597,47 @@ export default function Cardio() {
                 <span className="dim">{z.minBpm} – {z.maxBpm} bpm ({z.minPct}–{z.maxPct}%)</span>
               </div>
             ))}
+          </div>
+
+          <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontWeight: 700 }}>{t('VMA & erg splits')}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div>
+                <label className="dim" style={{ fontSize: 12 }}>VMA (km/h)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  className="inp"
+                  placeholder="15.0"
+                  value={rawProf.vmaKmh || ''}
+                  onChange={e => update(st => { st.cardioProfile = { ...(st.cardioProfile || {}), vmaKmh: Number(e.target.value) || 0 } })}
+                />
+              </div>
+              <div>
+                <label className="dim" style={{ fontSize: 12 }}>{t('2k split (sec/500m)')}</label>
+                <input
+                  type="number"
+                  className="inp"
+                  placeholder="115"
+                  value={rawProf.row2kSplitSec || ''}
+                  onChange={e => update(st => { st.cardioProfile = { ...(st.cardioProfile || {}), row2kSplitSec: Number(e.target.value) || 0 } })}
+                />
+              </div>
+            </div>
+            {vmaTargets.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 12 }}>
+                {vmaTargets.map(vt => (
+                  <span key={vt.z} className="chip">Z{vt.z}: {fmtDuration(vt.paceSecKm)}/km ({vt.speedKmh})</span>
+                ))}
+              </div>
+            )}
+            {rowSplits.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 12 }}>
+                {rowSplits.map(rs => (
+                  <span key={rs.label} className="chip">{rs.label}: {fmtDuration(rs.sec500m)}/500m</span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

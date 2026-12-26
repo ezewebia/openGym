@@ -304,6 +304,38 @@ public class BleHeartRatePlugin extends Plugin {
         }
     }
 
+    @PluginMethod
+    public void startNotification(PluginCall call) {
+        sendServiceAction(CardioTimerService.ACTION_START, call.getString("title", "Cardio"), call.getString("text", ""), true);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void updateNotification(PluginCall call) {
+        sendServiceAction(CardioTimerService.ACTION_UPDATE, call.getString("title", "Cardio"), call.getString("text", ""), false);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stopNotification(PluginCall call) {
+        sendServiceAction(CardioTimerService.ACTION_STOP, null, null, false);
+        call.resolve();
+    }
+
+    private void sendServiceAction(String action, String title, String text, boolean foreground) {
+        try {
+            android.content.Intent i = new android.content.Intent(getContext(), CardioTimerService.class);
+            i.setAction(action);
+            if (title != null) i.putExtra(CardioTimerService.EXTRA_TITLE, title);
+            if (text != null) i.putExtra(CardioTimerService.EXTRA_TEXT, text);
+            if (foreground && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                getContext().startForegroundService(i);
+            } else {
+                getContext().startService(i);
+            }
+        } catch (Exception ignored) {}
+    }
+
     @Override
     protected void handleOnDestroy() {
         stopScanInternal();
