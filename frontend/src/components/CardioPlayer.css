@@ -1,0 +1,203 @@
+.cardio-player {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: var(--bg, #0b0b0f);
+  color: var(--fg, #f5f5f7);
+  display: flex;
+  flex-direction: column;
+  padding: max(16px, env(safe-area-inset-top)) 18px max(20px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+
+.cp-cardio-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cp-cardio-title {
+  font-weight: 600;
+  font-size: 15px;
+  text-align: center;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-ble-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line, rgba(255,255,255,0.14));
+  background: var(--card, rgba(255,255,255,0.06));
+  color: var(--fg, #fff);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cp-ble-btn.on {
+  border-color: #ff453a;
+  color: #ff6961;
+}
+
+.cp-cardio-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 12px 0;
+}
+
+.cp-phase-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--card, rgba(255,255,255,0.08));
+}
+
+.cp-phase-badge.work { background: rgba(255, 69, 58, 0.2); color: #ff6961; }
+.cp-phase-badge.rest { background: rgba(48, 209, 88, 0.18); color: #30d158; }
+.cp-phase-badge.warmup { background: rgba(100, 210, 255, 0.18); color: #64d2ff; }
+.cp-phase-badge.cooldown { background: rgba(100, 210, 255, 0.18); color: #64d2ff; }
+
+.cp-ring-wrap {
+  position: relative;
+  width: 220px;
+  height: 220px;
+  display: grid;
+  place-items: center;
+}
+
+.cp-ring-wrap svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.cp-ring-center {
+  text-align: center;
+  z-index: 1;
+}
+
+.cp-clock-big {
+  font-size: 46px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+
+.cp-clock-sub {
+  font-size: 13px;
+  color: var(--dim, #8e8e93);
+  margin-top: 4px;
+}
+
+.cp-hr-panel {
+  width: 100%;
+  max-width: 360px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--card, rgba(255,255,255,0.06));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cp-hr-bpm {
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-hr-zone-pill {
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #000;
+}
+
+.cp-next-box {
+  width: 100%;
+  max-width: 360px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--card, rgba(255,255,255,0.04));
+  font-size: 13px;
+  color: var(--dim, #8e8e93);
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cp-cardio-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+.cp-ble-list {
+  width: 100%;
+  max-width: 360px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--card, rgba(255,255,255,0.08));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cp-finish-card {
+  width: 100%;
+  max-width: 420px;
+  margin: 12px auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cp-zone-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cp-zone-bar-row {
+  display: grid;
+  grid-template-columns: 36px 1fr 48px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.cp-zone-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.08);
+  overflow: hidden;
+}
+
+.cp-zone-fill {
+  height: 100%;
+  border-radius: 999px;
+}
