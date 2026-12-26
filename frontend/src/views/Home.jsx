@@ -42,6 +42,7 @@ import { ChallengesCard } from '../components/Challenges.jsx'
 import { MeasurementsCard } from '../components/MeasurementsCard.jsx'
 import { isOn } from '../lib/modules.js'
 import { Arranged, CustomizeLink } from '../components/PageLayout.jsx'
+import CardioHomeCard from '../components/CardioHomeCard.jsx'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
 export default function Home() {
@@ -338,6 +339,7 @@ export default function Home() {
     </div> },
       // The measurements you track, last reading and a small line each (components/MeasurementsCard.jsx).
       { id: 'measurements', node: on('body') && <MeasurementsCard S={S} /> },
+      { id: 'cardio', node: <CardioHomeCard /> },
       { id: 'streak', node: on('motivation') ? <div className="card tap-host streak-card">
       <SeasonDeco spot="home-streak" />
       {/* in season, a Santa hat on the flame (components/Seasonal.jsx) */}

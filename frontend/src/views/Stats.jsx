@@ -1097,7 +1097,14 @@ export default function Stats() {
       // Daily form (v1.4.5): vitals from the phone's health store and what the check-ins say.
       { id: 'dailyform', node: on('health') && <DailyFormCard S={S} /> },
       // Cardio minutes a week, with a goal if you set one (D#84).
-      { id: 'cardio', node: workouts.length > 0 && <CardioWeekCard S={S} /> },
+      { id: 'cardio', node: (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {workouts.length > 0 && <CardioWeekCard S={S} />}
+          <Button variant="secondary" icon="figureRun" onClick={() => nav('/cardio')}>
+            {t('Cardio & Intervals')} · {t('Pace, HR zones & history')}
+          </Button>
+        </div>
+      ) },
       { id: 'activity', node: <div className="card">
       <SeasonDeco spot="stats-heatmap" />
       <h2>{t('Activity (last 12 months)')}</h2>
