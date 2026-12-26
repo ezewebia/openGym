@@ -72,3 +72,23 @@ export async function connectHrSensor(device, { onSample, onState } = {}) {
     onState?.('disconnected')
   }
 }
+
+export async function startCardioNotification(title, text) {
+  if (!BleHeartRate) return
+  try { await BleHeartRate.startNotification({ title, text }) } catch { /* ignore */ }
+}
+
+export async function updateCardioNotification(title, text) {
+  if (!BleHeartRate) return
+  try { await BleHeartRate.updateNotification({ title, text }) } catch { /* ignore */ }
+}
+
+export async function stopCardioNotification() {
+  if (!BleHeartRate) return
+  try { await BleHeartRate.stopNotification() } catch { /* ignore */ }
+}
+
+export function canAutoReconnect() {
+  return !!BleHeartRate
+}
+

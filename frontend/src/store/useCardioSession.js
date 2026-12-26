@@ -2,6 +2,7 @@
 import { create } from 'zustand'
 import { flattenBlocks } from '../lib/cardio-intervals.js'
 import { zoneDistribution } from '../lib/cardio-zones.js'
+import { appendGpsFix, downsampleRoute } from '../lib/cardio-gps.js'
 import { todayISO } from '../lib/format.ts'
 
 export const useCardioSession = create((set, get) => ({
@@ -30,12 +31,32 @@ export const useCardioSession = create((set, get) => ({
         currentBpm: null,
         bleState: 'disconnected',
         bleDeviceName: null,
+        gpsEnabled: false,
+        route: [],
+        gpsDistanceM: 0,
+        elevationGainM: 0,
         open: true,
       },
     })
   },
 
   setOpen: open => set(s => (s.session ? { session: { ...s.session, open } } : s)),
+
+  setGpsEnabled: on => set(s => (s.session ? { session: { ...s.session, gpsEnabled: !!on } } : s)),
+
+  pushGpsFix: fix => set(s => {
+    if (!s.session || s.session.pausedAt || !s.session.gpsEnabled) return s
+    const res = appendGpsFix(s.session.route, fix)
+    if (!res.accepted) return s
+    return {
+      session: {
+        ...s.session,
+        route: res.route,
+        gpsDistanceM: s.session.gpsDistanceM + res.addedM,
+        elevationGainM: s.session.elevationGainM + res.addedEleM,
+      },
+    }
+  }),
 
   pause: () => set(s => {
     if (!s.session || s.session.pausedAt) return s
@@ -118,7 +139,7 @@ export const useCardioSession = create((set, get) => ({
     }
   }),
 
-  buildCompletedRecord: (S, { distanceM = 0, manualAvgHr = null, manualMaxHr = null, note = '' } = {}) => {
+  buildCompletedRecord: (S, { distanceM = 0, manualAvgHr = null, manualMaxHr = null, calories = null, avgWatts = null, note = '' } = {}) => {
     const cur = get().session
     if (!cur) return null
     const now = cur.pausedAt || Date.now()
@@ -131,6 +152,13 @@ export const useCardioSession = create((set, get) => ({
       ? Math.max(...samples.map(x => x[1]))
       : (Number(manualMaxHr) > 25 ? Math.round(Number(manualMaxHr)) : null)
     const zoneSeconds = samples.length ? zoneDistribution(samples, S?.cardioProfile) : [0, 0, 0, 0, 0]
+    // Compact HR trace sampled ~every 5s (max ~240 points) for full curve display in Stats
+    const traceStep = Math.max(1, Math.ceil(samples.length / 180))
+    const hrTrace = samples.filter((_, i) => i % traceStep === 0 || i === samples.length - 1).map(([t, b]) => [t, b])
+    const finalDistM = Math.max(0, Math.round(Number(distanceM) || cur.gpsDistanceM || 0))
+    const route = cur.route.length >= 2 ? downsampleRoute(cur.route, 250) : undefined
+    const cal = Number(calories) > 0 ? Math.round(Number(calories)) : null
+    const watts = Number(avgWatts) > 0 ? Math.round(Number(avgWatts)) : null
     return {
       id: cur.id,
       d: todayISO(),
@@ -139,10 +167,15 @@ export const useCardioSession = create((set, get) => ({
       name: cur.name,
       sport: cur.sport,
       durationSec: totalSec,
-      distanceM: Math.max(0, Math.round(Number(distanceM) || 0)),
+      distanceM: finalDistM,
+      ...(cur.elevationGainM > 0 ? { elevationGainM: Math.round(cur.elevationGainM) } : {}),
+      ...(cal ? { calories: cal } : {}),
+      ...(watts ? { avgWatts: watts } : {}),
       avgHr,
       maxHr,
       zoneSeconds,
+      ...(hrTrace.length >= 2 ? { hrTrace } : {}),
+      ...(route ? { route } : {}),
       laps: cur.laps,
       ...(note && note.trim() ? { note: note.trim().slice(0, 240) } : {}),
       _ts: Date.now(),

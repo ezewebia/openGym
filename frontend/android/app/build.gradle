@@ -42,6 +42,11 @@ android {
             // can live on one device. The name/icon label is overridden by the debug resource
             // overlay in src/debug/res. The release build (the "real" app) is untouched.
             applicationIdSuffix ".test"
+            if (project.hasProperty('arm64Only')) {
+                ndk {
+                    abiFilters 'arm64-v8a'
+                }
+            }
         }
     }
     // Library files the app never reads at runtime. DebugProbesKt.bin is the coroutines debug

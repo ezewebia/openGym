@@ -276,3 +276,37 @@ export function summarizeCardioSession(session) {
   const avgPaceSec500m = paceSec500mFrom(distanceM, durationSec)
   return { durationSec, distanceM, avgSpeedKmh, avgPaceSecKm, avgPaceSec500m }
 }
+
+/** Suggested target speed (km/h) for each HR zone given a runner's VMA (km/h). */
+export function vmaZoneTargets(vmaKmh) {
+  const v = Number(vmaKmh)
+  if (!Number.isFinite(v) || v <= 0) return []
+  const pcts = [
+    { z: 1, label: 'Recovery', pct: 0.60 },
+    { z: 2, label: 'Endurance', pct: 0.70 },
+    { z: 3, label: 'Tempo', pct: 0.80 },
+    { z: 4, label: 'Threshold', pct: 0.88 },
+    { z: 5, label: 'VMA', pct: 1.00 },
+  ]
+  return pcts.map(p => {
+    const speedKmh = Math.round(v * p.pct * 10) / 10
+    return {
+      ...p,
+      speedKmh,
+      paceSecKm: paceSecKmFromSpeed(speedKmh),
+    }
+  })
+}
+
+/** Suggested /500m split targets (in seconds) given a 2000m time trial split in seconds. */
+export function ergSplitTargets(split2kSec) {
+  const s = Number(split2kSec)
+  if (!Number.isFinite(s) || s <= 0) return []
+  return [
+    { label: 'Steady (Z2)', sec500m: Math.round(s + 14) },
+    { label: 'Tempo (Z3)', sec500m: Math.round(s + 8) },
+    { label: 'Threshold (Z4)', sec500m: Math.round(s + 3) },
+    { label: '2k pace (Z5)', sec500m: Math.round(s) },
+  ]
+}
+
